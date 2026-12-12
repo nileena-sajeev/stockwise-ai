@@ -197,13 +197,20 @@ export interface PaperTransaction {
   quantity: number;
   price: number;
   total: number;
+  realizedPnl?: number;
   timestamp: string;
 }
 
 export interface PaperPortfolio {
   cashBalance: number;
+  realizedPnl?: number;
   holdings: Record<string, PaperHolding>;
   transactions: PaperTransaction[];
+}
+
+export interface LearningActivity {
+  lastActiveDate: string | null;
+  activeDates: string[];
 }
 
 export interface NotificationItem {

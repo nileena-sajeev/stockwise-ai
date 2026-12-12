@@ -10,71 +10,45 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { ChatMessage } from '../types';
-import {
-  generateMockAIResponse,
-  SUGGESTED_ANALYST_PROMPTS,
-} from '../data/aiAnalystEngine';
+import { SUGGESTED_ANALYST_PROMPTS } from '../data/aiAnalystEngine';
 import { DemoBadge } from '../components/common/DemoBadge';
+import { formatDateTimeIN } from '../utils/formatters';
 
 export const AIAnalystPage: React.FC = () => {
-  const { pendingAIQuery, clearPendingAIQuery } = useApp();
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const {
+    pendingAIQuery,
+    clearPendingAIQuery,
+    aiMessages,
+    aiThinking,
+    sendAIQuery,
+    clearAIConversation,
+  } = useApp();
   const [input, setInput] = useState('');
-  const [isThinking, setIsThinking] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const submitQuery = (text: string) => {
     const trimmed = text.trim();
-    if (!trimmed || isThinking) return;
-
-    const userMsg: ChatMessage = {
-      id: `u-${Date.now()}`,
-      role: 'user',
-      text: trimmed,
-      timestamp: new Date().toLocaleTimeString('en-IN', {
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
-    };
-
-    setMessages((prev) => [...prev, userMsg]);
+    if (!trimmed || aiThinking) return;
     setInput('');
-    setIsThinking(true);
-
-    setTimeout(() => {
-      const structured = generateMockAIResponse(trimmed);
-      const aiMsg: ChatMessage = {
-        id: `a-${Date.now()}`,
-        role: 'assistant',
-        structured,
-        timestamp: new Date().toLocaleTimeString('en-IN', {
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
-      };
-      setMessages((prev) => [...prev, aiMsg]);
-      setIsThinking(false);
-    }, 520);
+    sendAIQuery(trimmed);
   };
 
   useEffect(() => {
     if (pendingAIQuery) {
       const q = pendingAIQuery;
       clearPendingAIQuery();
-      submitQuery(q);
+      sendAIQuery(q);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingAIQuery]);
+  }, [pendingAIQuery, clearPendingAIQuery, sendAIQuery]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isThinking]);
+  }, [aiMessages, aiThinking]);
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       {/* Top Bar when in conversation */}
-      {messages.length > 0 && (
+      {aiMessages.length > 0 && (
         <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-[var(--brand-blue)]" />
@@ -82,7 +56,7 @@ export const AIAnalystPage: React.FC = () => {
             <DemoBadge label="Educational Mock AI" />
           </div>
           <button
-            onClick={() => setMessages([])}
+            onClick={clearAIConversation}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] text-xs font-semibold hover:bg-[var(--bg-subtle)]"
           >
             <RotateCcw className="h-3.5 w-3.5" /> New Research Thread
@@ -91,7 +65,7 @@ export const AIAnalystPage: React.FC = () => {
       )}
 
       {/* Empty State: Editorial Research Workspace */}
-      {messages.length === 0 ? (
+      {aiMessages.length === 0 ? (
         <section className="py-6 sm:py-10 space-y-8">
           <div className="text-center max-w-2xl mx-auto space-y-3">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-semibold text-[var(--brand-blue)]">
@@ -164,13 +138,15 @@ export const AIAnalystPage: React.FC = () => {
         /* Active Conversation Workspace */
         <div className="space-y-6">
           <div className="space-y-5">
-            {messages.map((msg) => {
+            {aiMessages.map((msg) => {
               if (msg.role === 'user') {
                 return (
                   <div key={msg.id} className="flex justify-end">
                     <div className="max-w-xl rounded-2xl rounded-br-sm bg-[#2457D6] text-white px-4 py-3 text-sm shadow-xs">
                       <p>{msg.text}</p>
-                      <div className="text-[10px] opacity-75 text-right mt-1">{msg.timestamp}</div>
+                      <div className="text-[10px] opacity-75 text-right mt-1">
+                        {formatDateTimeIN(msg.timestamp)}
+                      </div>
                     </div>
                   </div>
                 );
@@ -192,7 +168,7 @@ export const AIAnalystPage: React.FC = () => {
                       </h2>
                     </div>
                     <span className="text-[11px] text-[var(--text-muted)] shrink-0">
-                      {msg.timestamp}
+                      {formatDateTimeIN(msg.timestamp)}
                     </span>
                   </div>
 
@@ -303,7 +279,7 @@ export const AIAnalystPage: React.FC = () => {
               );
             })}
 
-            {isThinking && (
+            {aiThinking && (
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 flex items-center gap-3 text-sm text-[var(--text-secondary)]">
                 <div className="flex gap-1">
                   <span className="h-2 w-2 rounded-full bg-[var(--brand-blue)] animate-bounce" />
@@ -333,7 +309,7 @@ export const AIAnalystPage: React.FC = () => {
             />
             <button
               type="submit"
-              disabled={!input.trim() || isThinking}
+              disabled={!input.trim() || aiThinking}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2457D6] hover:bg-[#1d47b5] disabled:opacity-45 text-white text-xs font-semibold"
             >
               Send <Send className="h-3.5 w-3.5" />

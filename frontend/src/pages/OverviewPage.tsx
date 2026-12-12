@@ -37,6 +37,7 @@ import {
   formatMarketCapCr,
   formatNumberIN,
   formatSignedPercent,
+  getLocalGreeting,
 } from '../utils/formatters';
 
 type SnapshotTab = 'gainers' | 'losers' | 'active' | 'sectors';
@@ -135,7 +136,7 @@ export const OverviewPage: React.FC = () => {
             <span className="text-xs text-[var(--text-muted)]">NSE / BSE Educational Workspace</span>
           </div>
           <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-[var(--text-primary)]">
-            Good evening! Ready to understand the market?
+            {getLocalGreeting()}! Ready to understand the market?
           </h1>
           <p className="text-sm text-[var(--text-secondary)] mt-1 max-w-2xl">
             Explore Indian market benchmarks with clearly labeled demo figures, build lasting

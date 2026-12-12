@@ -12,6 +12,7 @@ import { useApp } from '../context/AppContext';
 import { DEMO_STOCKS } from '../data/marketData';
 import { DemoBadge } from '../components/common/DemoBadge';
 import {
+  formatDateTimeIN,
   formatINR,
   formatSignedINR,
   formatSignedPercent,
@@ -39,30 +40,35 @@ export const PaperTradingPage: React.FC = () => {
   }, [preselectedTradeSymbol]);
 
   const selectedStock = useMemo(
-    () => DEMO_STOCKS.find((s) => s.symbol === selectedSymbol) ?? DEMO_STOCKS[0],
+    () => DEMO_STOCKS.find((s) => s.symbol === selectedSymbol) ?? null,
     [selectedSymbol]
   );
 
   const quantity = Math.max(0, Math.floor(Number(qtyInput) || 0));
-  const orderTotal = Number((selectedStock.price * quantity).toFixed(2));
-  const currentHoldingQty = portfolio.holdings[selectedStock.symbol]?.quantity ?? 0;
+  const orderTotal = selectedStock ? Number((selectedStock.price * quantity).toFixed(2)) : 0;
+  const currentHoldingQty = selectedStock
+    ? (portfolio.holdings[selectedStock.symbol]?.quantity ?? 0)
+    : 0;
 
   const holdingsList = useMemo(() => {
     return Object.values(portfolio.holdings).map((h) => {
-      const stock = DEMO_STOCKS.find((s) => s.symbol === h.symbol)!;
+      const stock = DEMO_STOCKS.find((s) => s.symbol === h.symbol);
+      const isMissingSymbol = !stock;
+      const cmp = stock ? stock.price : h.avgPrice;
       const invested = h.quantity * h.avgPrice;
-      const currentValue = h.quantity * stock.price;
-      const pnl = currentValue - invested;
-      const pnlPct = invested > 0 ? (pnl / invested) * 100 : 0;
+      const currentValue = h.quantity * cmp;
+      const pnl = isMissingSymbol ? 0 : currentValue - invested;
+      const pnlPct = !isMissingSymbol && invested > 0 ? (pnl / invested) * 100 : 0;
       return {
         ...h,
-        name: stock.name,
-        sector: stock.sector,
-        cmp: stock.price,
+        name: stock ? stock.name : `${h.symbol} (Unavailable Demo Symbol)`,
+        sector: stock ? stock.sector : 'Unavailable',
+        cmp,
         invested,
         currentValue,
         pnl,
         pnlPct,
+        isMissingSymbol,
       };
     });
   }, [portfolio.holdings]);
@@ -72,6 +78,7 @@ export const PaperTradingPage: React.FC = () => {
   const totalPortfolioValue = portfolio.cashBalance + totalHoldingsValue;
   const totalUnrealizedPnl = totalHoldingsValue - totalInvested;
   const totalUnrealizedPct = totalInvested > 0 ? (totalUnrealizedPnl / totalInvested) * 100 : 0;
+  const totalRealizedPnl = portfolio.realizedPnl ?? 0;
 
   const allocationData = useMemo(() => {
     const slices = holdingsList.map((h) => ({
@@ -86,6 +93,11 @@ export const PaperTradingPage: React.FC = () => {
   }, [holdingsList, portfolio.cashBalance]);
 
   const handleConfirmOrder = () => {
+    if (!selectedStock) {
+      setFeedback({ ok: false, msg: `Demo stock "${selectedSymbol}" is unavailable.` });
+      setConfirming(false);
+      return;
+    }
     const result = executePaperTrade(selectedStock.symbol, side, quantity);
     setFeedback({ ok: result.ok, msg: result.message });
     setConfirming(false);
@@ -121,10 +133,10 @@ export const PaperTradingPage: React.FC = () => {
       </div>
 
       {/* Top Portfolio Metrics */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 tabular-nums">
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
           <div className="text-xs text-[var(--text-muted)]">Total Portfolio Value</div>
-          <div className="text-2xl font-bold mt-1">{formatINR(totalPortfolioValue)}</div>
+          <div className="text-xl font-bold mt-1">{formatINR(totalPortfolioValue)}</div>
           <div className="text-[11px] text-[var(--text-secondary)] mt-1">
             Base starting cash: ₹1,00,000.00
           </div>
@@ -132,7 +144,7 @@ export const PaperTradingPage: React.FC = () => {
 
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
           <div className="text-xs text-[var(--text-muted)]">Virtual Cash Available</div>
-          <div className="text-2xl font-bold text-[var(--brand-blue)] mt-1">
+          <div className="text-xl font-bold text-[var(--brand-blue)] mt-1">
             {formatINR(portfolio.cashBalance)}
           </div>
           <div className="text-[11px] text-[var(--text-secondary)] mt-1">Ready for simulated buys</div>
@@ -140,7 +152,7 @@ export const PaperTradingPage: React.FC = () => {
 
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
           <div className="text-xs text-[var(--text-muted)]">Current Holdings Value</div>
-          <div className="text-2xl font-bold mt-1">{formatINR(totalHoldingsValue)}</div>
+          <div className="text-xl font-bold mt-1">{formatINR(totalHoldingsValue)}</div>
           <div className="text-[11px] text-[var(--text-secondary)] mt-1">
             Invested: {formatINR(totalInvested)}
           </div>
@@ -149,14 +161,28 @@ export const PaperTradingPage: React.FC = () => {
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
           <div className="text-xs text-[var(--text-muted)]">Unrealized P&amp;L</div>
           <div
-            className={`text-2xl font-bold mt-1 ${
+            className={`text-xl font-bold mt-1 ${
               totalUnrealizedPnl >= 0 ? 'text-[var(--positive)]' : 'text-[var(--negative)]'
             }`}
           >
             {formatSignedINR(totalUnrealizedPnl)}
           </div>
           <div className="text-[11px] text-[var(--text-secondary)] mt-1">
-            {formatSignedPercent(totalUnrealizedPct)} on invested cost
+            {formatSignedPercent(totalUnrealizedPct)} on open cost
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+          <div className="text-xs text-[var(--text-muted)]">Realized P&amp;L</div>
+          <div
+            className={`text-xl font-bold mt-1 ${
+              totalRealizedPnl >= 0 ? 'text-[var(--positive)]' : 'text-[var(--negative)]'
+            }`}
+          >
+            {formatSignedINR(totalRealizedPnl)}
+          </div>
+          <div className="text-[11px] text-[var(--text-secondary)] mt-1">
+            Closed SELL positions
           </div>
         </div>
       </section>
@@ -196,12 +222,23 @@ export const PaperTradingPage: React.FC = () => {
 
             <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs tabular-nums">
               <span>
-                Demo Price: <strong>{formatINR(selectedStock.price)}</strong>
+                Demo Price:{' '}
+                <strong>{selectedStock ? formatINR(selectedStock.price) : 'Unavailable'}</strong>
               </span>
               <span>
                 You Hold: <strong>{currentHoldingQty} shares</strong>
               </span>
             </div>
+
+            {!selectedStock && (
+              <div className="p-3 rounded-lg bg-[var(--negative-bg)] text-[var(--negative)] text-xs flex items-start gap-2">
+                <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>
+                  Stock symbol &ldquo;{selectedSymbol}&rdquo; is not available in the demo dataset.
+                  Select a valid stock above.
+                </span>
+              </div>
+            )}
 
             {/* Buy / Sell Toggle */}
             <div className="grid grid-cols-2 gap-2 p-1 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
@@ -304,13 +341,13 @@ export const PaperTradingPage: React.FC = () => {
             {!confirming ? (
               <button
                 type="button"
-                disabled={quantity <= 0}
+                disabled={!selectedStock || quantity <= 0}
                 onClick={() => setConfirming(true)}
                 className="w-full py-2.5 rounded-lg bg-[#2457D6] hover:bg-[#1d47b5] disabled:opacity-45 text-white text-sm font-semibold transition-colors"
               >
                 Review Simulated {side} Order
               </button>
-            ) : (
+            ) : selectedStock ? (
               <div className="p-3.5 rounded-xl border border-[var(--brand-blue)]/40 bg-[#2457D6]/5 space-y-2.5">
                 <p className="text-xs font-semibold text-[var(--text-primary)]">
                   Confirm simulated {side} of {quantity} {selectedStock.symbol} @{' '}
@@ -335,7 +372,7 @@ export const PaperTradingPage: React.FC = () => {
                   </button>
                 </div>
               </div>
-            )}
+            ) : null}
           </div>
         </section>
 
@@ -426,29 +463,48 @@ export const PaperTradingPage: React.FC = () => {
                       return (
                         <tr
                           key={h.symbol}
-                          onClick={() => openStockDetail(h.symbol)}
-                          className="hover:bg-[var(--bg-subtle)]/70 cursor-pointer"
+                          onClick={() => {
+                            if (!h.isMissingSymbol) openStockDetail(h.symbol);
+                          }}
+                          className={
+                            h.isMissingSymbol
+                              ? 'opacity-75'
+                              : 'hover:bg-[var(--bg-subtle)]/70 cursor-pointer'
+                          }
                         >
-                          <td className="py-3 px-4 font-bold">{h.symbol}</td>
+                          <td className="py-3 px-4">
+                            <div className="font-bold">{h.symbol}</div>
+                            {h.isMissingSymbol && (
+                              <div className="text-[10px] text-[var(--negative)]">
+                                Unavailable in demo feed
+                              </div>
+                            )}
+                          </td>
                           <td className="py-3 px-3 text-right">{h.quantity}</td>
                           <td className="py-3 px-3 text-right text-xs">{formatINR(h.avgPrice)}</td>
-                          <td className="py-3 px-3 text-right text-xs">{formatINR(h.cmp)}</td>
+                          <td className="py-3 px-3 text-right text-xs">
+                            {h.isMissingSymbol ? '—' : formatINR(h.cmp)}
+                          </td>
                           <td className="py-3 px-3 text-right font-semibold">
                             {formatINR(h.currentValue)}
                           </td>
                           <td className="py-3 px-4 text-right">
-                            <span
-                              className={`inline-flex items-center gap-1 text-xs font-bold ${
-                                up ? 'text-[var(--positive)]' : 'text-[var(--negative)]'
-                              }`}
-                            >
-                              {up ? (
-                                <TrendingUp className="h-3.5 w-3.5" />
-                              ) : (
-                                <TrendingDown className="h-3.5 w-3.5" />
-                              )}
-                              {formatSignedINR(h.pnl)} ({formatSignedPercent(h.pnlPct)})
-                            </span>
+                            {h.isMissingSymbol ? (
+                              <span className="text-xs text-[var(--text-muted)]">—</span>
+                            ) : (
+                              <span
+                                className={`inline-flex items-center gap-1 text-xs font-bold ${
+                                  up ? 'text-[var(--positive)]' : 'text-[var(--negative)]'
+                                }`}
+                              >
+                                {up ? (
+                                  <TrendingUp className="h-3.5 w-3.5" />
+                                ) : (
+                                  <TrendingDown className="h-3.5 w-3.5" />
+                                )}
+                                {formatSignedINR(h.pnl)} ({formatSignedPercent(h.pnlPct)})
+                              </span>
+                            )}
                           </td>
                         </tr>
                       );
@@ -477,18 +533,21 @@ export const PaperTradingPage: React.FC = () => {
             <table className="w-full text-left border-collapse text-xs tabular-nums">
               <thead>
                 <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  <th className="py-2.5 px-5">Time</th>
+                  <th className="py-2.5 px-5">Date &amp; Time</th>
                   <th className="py-2.5 px-3">Side</th>
                   <th className="py-2.5 px-3">Stock</th>
                   <th className="py-2.5 px-3 text-right">Qty</th>
                   <th className="py-2.5 px-3 text-right">Price</th>
-                  <th className="py-2.5 px-5 text-right">Total</th>
+                  <th className="py-2.5 px-3 text-right">Total</th>
+                  <th className="py-2.5 px-5 text-right">Realized P&amp;L</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">
                 {portfolio.transactions.map((tx) => (
                   <tr key={tx.id}>
-                    <td className="py-2.5 px-5 text-[var(--text-muted)]">{tx.timestamp}</td>
+                    <td className="py-2.5 px-5 text-[var(--text-muted)] whitespace-nowrap">
+                      {formatDateTimeIN(tx.timestamp)}
+                    </td>
                     <td className="py-2.5 px-3">
                       <span
                         className={`px-2 py-0.5 rounded font-bold ${
@@ -505,7 +564,22 @@ export const PaperTradingPage: React.FC = () => {
                     </td>
                     <td className="py-2.5 px-3 text-right">{tx.quantity}</td>
                     <td className="py-2.5 px-3 text-right">{formatINR(tx.price)}</td>
-                    <td className="py-2.5 px-5 text-right font-semibold">{formatINR(tx.total)}</td>
+                    <td className="py-2.5 px-3 text-right font-semibold">{formatINR(tx.total)}</td>
+                    <td className="py-2.5 px-5 text-right font-semibold">
+                      {tx.side === 'SELL' && typeof tx.realizedPnl === 'number' ? (
+                        <span
+                          className={
+                            tx.realizedPnl >= 0
+                              ? 'text-[var(--positive)]'
+                              : 'text-[var(--negative)]'
+                          }
+                        >
+                          {formatSignedINR(tx.realizedPnl)}
+                        </span>
+                      ) : (
+                        <span className="text-[var(--text-muted)]">—</span>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
